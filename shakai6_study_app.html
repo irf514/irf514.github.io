@@ -1,0 +1,642 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>小6社会 マスタークイズ</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;600;700&display=swap');
+    body {
+      font-family: 'Inter', 'Noto Sans JP', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+    .modal-backdrop {
+      background-color: rgba(15, 23, 42, 0.45);
+      backdrop-filter: blur(2px);
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased">
+  <!-- Toast -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden items-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-sm font-medium text-white shadow-lg">
+    <span id="toast-message"></span>
+  </div>
+
+  <!-- Header -->
+  <header class="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
+    <div class="mx-auto flex max-w-4xl items-center justify-between gap-2 px-4 py-3 sm:px-6">
+      <button id="btn-home-logo" type="button" class="flex items-center gap-2.5 text-left">
+        <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-sm">
+          <i data-lucide="landmark" class="h-5 w-5"></i>
+        </div>
+        <div>
+          <h1 class="text-base font-bold tracking-tight text-slate-900 sm:text-lg">小6社会 マスタークイズ</h1>
+          <p class="hidden text-xs text-slate-500 sm:block">政治・日本の歴史・世界の中の日本</p>
+        </div>
+      </button>
+
+      <div class="flex items-center gap-1.5">
+        <button id="btn-export-json" type="button" title="学習記録を保存" class="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+          <i data-lucide="save" class="h-4 w-4"></i>
+          <span class="hidden sm:inline">保存</span>
+        </button>
+        <button id="btn-import-json" type="button" title="学習記録を読み込み" class="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+          <i data-lucide="upload" class="h-4 w-4"></i>
+          <span class="hidden sm:inline">読込</span>
+        </button>
+        <input id="input-import-json" type="file" accept=".json,application/json" class="hidden" />
+      </div>
+    </div>
+  </header>
+
+  <main class="mx-auto max-w-4xl space-y-5 px-4 py-5 sm:px-6 sm:py-6">
+    <!-- Storage Warning -->
+    <div id="storage-warning" class="hidden items-start gap-2.5 rounded-2xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-900 sm:text-sm">
+      <i data-lucide="alert-triangle" class="mt-0.5 h-5 w-5 shrink-0 text-amber-600"></i>
+      <div>
+        <span class="font-bold">自動保存が制限されています：</span>
+        端末内のHTMLファイルを直接開いている場合は、右上の「保存」でバックアップを残せます。
+      </div>
+    </div>
+
+    <!-- VIEW: HOME -->
+    <section id="view-home" class="space-y-5">
+      <!-- Progress Summary -->
+      <div class="rounded-2xl border border-indigo-100 bg-gradient-to-r from-indigo-50 via-white to-sky-50 p-4 sm:p-5">
+        <div class="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+          <div>
+            <span class="inline-block rounded-full bg-indigo-100 px-2.5 py-0.5 text-xs font-bold text-indigo-800">小学6年生 社会科 全範囲対応</span>
+            <h2 class="mt-1.5 text-lg font-bold text-slate-900 sm:text-xl">政治・歴史・世界を楽しく復習しよう！</h2>
+            <p class="mt-0.5 text-xs text-slate-600 sm:text-sm">単元ごとのクイズと、全単元ミックスのテストが選べます。</p>
+          </div>
+          <div class="grid grid-cols-3 gap-2 text-center sm:gap-3">
+            <div class="rounded-xl bg-white px-3 py-2 shadow-sm ring-1 ring-indigo-100">
+              <p class="text-[11px] font-medium text-slate-500">といた数</p>
+              <p id="stat-total" class="text-lg font-bold text-slate-900">0問</p>
+            </div>
+            <div class="rounded-xl bg-white px-3 py-2 shadow-sm ring-1 ring-indigo-100">
+              <p class="text-[11px] font-medium text-slate-500">せいかい率</p>
+              <p id="stat-accuracy" class="text-lg font-bold text-indigo-600">-</p>
+            </div>
+            <div class="rounded-xl bg-white px-3 py-2 shadow-sm ring-1 ring-indigo-100">
+              <p class="text-[11px] font-medium text-slate-500">にがて問題</p>
+              <p id="stat-wrong-count" class="text-lg font-bold text-rose-600">0問</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mode Cards -->
+      <div class="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+        <button id="btn-start-politics" type="button" class="group flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 text-left shadow-sm transition hover:border-indigo-400 hover:shadow-md">
+          <div>
+            <div class="flex items-center justify-between">
+              <span class="rounded-lg bg-sky-100 px-2.5 py-1 text-xs font-bold text-sky-700">政治・憲法</span>
+              <i data-lucide="arrow-right" class="h-4 w-4 text-slate-400 group-hover:text-indigo-600"></i>
+            </div>
+            <h3 class="mt-3 text-base font-bold text-slate-900">わたしたちのくらしと政治</h3>
+            <p class="mt-1 text-xs text-slate-600">日本国憲法の3原則、三権分立、選挙、税金のしくみなど。</p>
+          </div>
+          <p id="count-politics" class="mt-3 text-xs font-semibold text-sky-700"></p>
+        </button>
+
+        <button id="btn-start-history1" type="button" class="group flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 text-left shadow-sm transition hover:border-indigo-400 hover:shadow-md">
+          <div>
+            <div class="flex items-center justify-between">
+              <span class="rounded-lg bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-800">日本の歴史 ①</span>
+              <i data-lucide="arrow-right" class="h-4 w-4 text-slate-400 group-hover:text-indigo-600"></i>
+            </div>
+            <h3 class="mt-3 text-base font-bold text-slate-900">縄文・弥生 〜 室町時代</h3>
+            <p class="mt-1 text-xs text-slate-600">聖徳太子、大化の改新、奈良の都、鎌倉幕府、室町文化など。</p>
+          </div>
+          <p id="count-history1" class="mt-3 text-xs font-semibold text-amber-800"></p>
+        </button>
+
+        <button id="btn-start-history2" type="button" class="group flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 text-left shadow-sm transition hover:border-indigo-400 hover:shadow-md">
+          <div>
+            <div class="flex items-center justify-between">
+              <span class="rounded-lg bg-rose-100 px-2.5 py-1 text-xs font-bold text-rose-700">日本の歴史 ②</span>
+              <i data-lucide="arrow-right" class="h-4 w-4 text-slate-400 group-hover:text-indigo-600"></i>
+            </div>
+            <h3 class="mt-3 text-base font-bold text-slate-900">戦国・江戸 〜 現代</h3>
+            <p class="mt-1 text-xs text-slate-600">織田信長・徳川家康、鎖国、明治維新、戦争と戦後の日本。</p>
+          </div>
+          <p id="count-history2" class="mt-3 text-xs font-semibold text-rose-700"></p>
+        </button>
+
+        <button id="btn-start-world" type="button" class="group flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 text-left shadow-sm transition hover:border-indigo-400 hover:shadow-md">
+          <div>
+            <div class="flex items-center justify-between">
+              <span class="rounded-lg bg-emerald-100 px-2.5 py-1 text-xs font-bold text-emerald-700">国際社会</span>
+              <i data-lucide="arrow-right" class="h-4 w-4 text-slate-400 group-hover:text-indigo-600"></i>
+            </div>
+            <h3 class="mt-3 text-base font-bold text-slate-900">世界の中の日本</h3>
+            <p class="mt-1 text-xs text-slate-600">国際連合の役割、ユニセフ、青年海外協力隊、世界の国々。</p>
+          </div>
+          <p id="count-world" class="mt-3 text-xs font-semibold text-emerald-700"></p>
+        </button>
+      </div>
+
+      <!-- Full Mix Challenge -->
+      <button id="btn-start-mix" type="button" class="flex w-full items-center justify-between rounded-2xl border-2 border-indigo-500 bg-indigo-50/50 p-5 text-left shadow-sm transition hover:bg-indigo-50 hover:shadow-md">
+        <div>
+          <span class="rounded-lg bg-indigo-600 px-2.5 py-1 text-xs font-bold text-white">まとめテスト</span>
+          <h3 class="mt-2 text-base font-bold text-slate-900 sm:text-lg">全単元ミックス 20問チャレンジ</h3>
+          <p class="mt-0.5 text-xs text-slate-700 sm:text-sm">政治・歴史・世界からランダムに20問出題！実力チェックにぴったり。</p>
+        </div>
+        <i data-lucide="play-circle" class="h-9 w-9 shrink-0 text-indigo-600"></i>
+      </button>
+
+      <!-- Review & Reset -->
+      <div class="flex flex-col justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center">
+        <div class="flex items-center gap-3">
+          <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-rose-600">
+            <i data-lucide="rotate-ccw" class="h-5 w-5"></i>
+          </div>
+          <div>
+            <h3 class="text-sm font-bold text-slate-900">まちがえた問題だけ復習</h3>
+            <p id="review-subtitle" class="text-xs text-slate-500">まちがえた問題がここにたまります。</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="btn-start-review" type="button" disabled class="rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white transition hover:bg-rose-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400 sm:text-sm">
+            復習スタート
+          </button>
+          <button id="btn-reset-stats" type="button" class="rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50">
+            記録リセット
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW: QUIZ -->
+    <section id="view-quiz" class="hidden space-y-4">
+      <div class="flex items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
+        <div class="flex items-center gap-2">
+          <button id="btn-quit-quiz" type="button" class="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800">
+            <i data-lucide="chevron-left" class="h-5 w-5"></i>
+          </button>
+          <div>
+            <span id="quiz-mode-badge" class="rounded-md bg-indigo-100 px-2 py-0.5 text-xs font-bold text-indigo-800"></span>
+            <p id="quiz-progress-text" class="mt-0.5 text-xs font-semibold text-slate-600"></p>
+          </div>
+        </div>
+      </div>
+
+      <div class="h-2 w-full overflow-hidden rounded-full bg-slate-200">
+        <div id="quiz-progress-bar" class="h-full rounded-full bg-indigo-500 transition-all duration-300" style="width: 0%"></div>
+      </div>
+
+      <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+        <span id="question-tag" class="inline-block rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600"></span>
+        <p id="question-prompt" class="mt-3 text-base font-bold leading-relaxed text-slate-900 sm:text-lg"></p>
+
+        <div id="choices-area" class="mt-5 grid grid-cols-1 gap-2.5 sm:grid-cols-2"></div>
+
+        <div id="feedback-box" class="mt-5 hidden rounded-2xl border p-4">
+          <div class="flex flex-wrap items-center gap-2">
+            <span id="feedback-badge" class="rounded-full px-3 py-1 text-xs font-bold"></span>
+            <span id="feedback-answer" class="text-sm font-bold text-slate-900"></span>
+          </div>
+          <p id="feedback-explanation" class="mt-2.5 text-xs leading-relaxed text-slate-700 sm:text-sm"></p>
+          <div class="mt-4 flex justify-end">
+            <button id="btn-next-question" type="button" class="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-bold text-white hover:bg-slate-800">
+              <span>つぎの問題へ</span>
+              <i data-lucide="arrow-right" class="h-4 w-4"></i>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW: RESULT -->
+    <section id="view-result" class="hidden space-y-5">
+      <div class="rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm">
+        <div id="result-emoji" class="mx-auto mb-2 text-4xl">🎉</div>
+        <h2 id="result-title" class="text-xl font-bold text-slate-900 sm:text-2xl">おつかれさま！</h2>
+        <p id="result-subtitle" class="mt-1 text-sm text-slate-600"></p>
+
+        <div class="mx-auto mt-5 grid max-w-sm grid-cols-2 gap-3">
+          <div class="rounded-xl bg-slate-50 p-3">
+            <p class="text-xs text-slate-500">せいかい</p>
+            <p id="result-score" class="mt-1 text-xl font-bold text-indigo-600"></p>
+          </div>
+          <div class="rounded-xl bg-slate-50 p-3">
+            <p class="text-xs text-slate-500">せいかい率</p>
+            <p id="result-rate" class="mt-1 text-xl font-bold text-slate-900"></p>
+          </div>
+        </div>
+
+        <div class="mt-6 flex flex-wrap justify-center gap-3">
+          <button id="btn-result-home" type="button" class="rounded-xl border border-slate-200 bg-white px-5 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50">ホームに戻る</button>
+          <button id="btn-result-retry" type="button" class="rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-indigo-700">もう一度チャレンジ</button>
+        </div>
+      </div>
+
+      <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+        <h3 class="mb-3 text-sm font-bold text-slate-900">今回のふりかえり</h3>
+        <div id="result-review-list" class="space-y-2.5"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Confirm Modal -->
+  <div id="confirm-modal" class="modal-backdrop fixed inset-0 z-50 hidden items-center justify-center p-4">
+    <div class="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl">
+      <h3 id="confirm-title" class="text-base font-bold text-slate-900">確認</h3>
+      <p id="confirm-message" class="mt-2 text-sm text-slate-600"></p>
+      <div class="mt-5 flex justify-end gap-2">
+        <button id="btn-confirm-cancel" type="button" class="rounded-xl border border-slate-200 px-4 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50">キャンセル</button>
+        <button id="btn-confirm-ok" type="button" class="rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-700">実行する</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = 'shakai6_study_progress_v1';
+
+      const QUESTIONS = [
+        // --- 政治 (10問) ---
+        { id: 'pol-1', unit: 'politics', tag: '日本国憲法', prompt: '日本国憲法の3つの基本原則は、「国民主権」「基本的人権の尊重」とあと1つは何？', choices: ['平和主義', '三権分立', '地方自治', '勤労の義務'], answer: 0, explanation: '日本国憲法の3つの基本原則は「国民主権」「基本的人権の尊重」「平和主義」です。' },
+        { id: 'pol-2', unit: 'politics', tag: '三権分立', prompt: '国の法律を作ったり、国の予算を決めたりする国の機関はどこ？', choices: ['内閣', '裁判所', '国会', '警察庁'], answer: 2, explanation: '国会は「唯一の立法機関」として、法律を作ったり国の予算を決めたりするところです。' },
+        { id: 'pol-3', unit: 'politics', tag: '三権分立', prompt: '国会で決められた法律や予算にもとづいて、実際に国の政治（行政）を行う機関はどこ？', choices: ['国会', '内閣', '最高裁判所', '市役所'], answer: 1, explanation: '内閣総理大臣と国務大臣で作られる「内閣」が、行政（実際の政治）を担当します。' },
+        { id: 'pol-4', unit: 'politics', tag: '選挙', prompt: '日本で衆議院議員や参議院議員の選挙に投票できるのは、満何歳から？', choices: ['満16歳以上', '満18歳以上', '満20歳以上', '満25歳以上'], answer: 1, explanation: '日本では満18歳以上のすべての国民に選挙権（投票する権利）があります。' },
+        { id: 'pol-5', unit: 'politics', tag: '国民の義務', prompt: '日本国憲法で定められている「国民の3つの義務」は、勤労の義務、納税の義務と、あと1つは何？', choices: ['選挙に行く義務', '教育を受けさせる義務', 'ボランティアの義務', '貯金の義務'], answer: 1, explanation: '国民の3大義務は「教育を受けさせる義務」「勤労の義務」「納税の義務」です。' },
+        { id: 'pol-6', unit: 'politics', tag: '裁判所', prompt: '「裁判のやり方が公平かどうか」を国民が判断する、日本の裁判の仕組み（三審制）の最高機関は？', choices: ['家庭裁判所', '地方裁判所', '高等裁判所', '最高裁判所'], answer: 3, explanation: '日本の裁判所の中でいちばん上の裁判所は「最高裁判所」です。' },
+        { id: 'pol-7', unit: 'politics', tag: '税金', prompt: 'わたしたちがお店で買い物をしたときに、商品の代金といっしょに支払う税金は何税？', choices: ['所得税', '住民税', '消費税', '自動車税'], answer: 2, explanation: '買い物をしたときにかかる税金は「消費税」です。学校や道路、福祉などに使われます。' },
+        { id: 'pol-8', unit: 'politics', tag: '地方自治', prompt: '都道府県や市区町村の議会では、地域のルールである何を決める？', choices: ['法律', '憲法', '条例', '条約'], answer: 2, explanation: '国のルールは「法律」、都道府県や市区町村のルールは「条例」といいます。' },
+        { id: 'pol-9', unit: 'politics', tag: '福祉', prompt: 'すべての国民が健康で文化的な最低限度の生活を送れるように国が支える仕組みを何という？', choices: ['社会保障', '環境保全', '自由貿易', '地方分権'], answer: 0, explanation: '医療保険や年金、介護保険、生活保護など、国民の生活を支える仕組みを「社会保障」といいます。' },
+        { id: 'pol-10', unit: 'politics', tag: '国会', prompt: '日本の国会は2つの議院からできています。「衆議院」とあと1つは何？', choices: ['元老院', '参議院', '貴族院', '評議院'], answer: 1, explanation: '日本の国会は「衆議院」と「参議院」の二院制です。' },
+
+        // --- 歴史① 縄文〜室町 (10問) ---
+        { id: 'h1-1', unit: 'history1', tag: '縄文時代', prompt: '縄文時代の人々が、食べ終わった貝がらや土器のかけらなどをすてた場所を何という？', choices: ['高床倉庫', '貝塚', '古墳', 'たて穴住居'], answer: 1, explanation: '貝がらや動物の骨などをすてた場所を「貝塚（かいづか）」といいます。大森貝塚が有名です。' },
+        { id: 'h1-2', unit: 'history1', tag: '弥生時代', prompt: '弥生時代に大陸から伝わり、人々のくらしを大きく変えたものは何？', choices: ['鉄砲のつくり方', '稲作（米づくり）', '仏教', 'キリスト教'], answer: 1, explanation: '弥生時代には稲作（米づくり）が伝わり、お米をたくわえる「高床倉庫」も作られました。' },
+        { id: 'h1-3', unit: 'history1', tag: '古墳時代', prompt: '大阪府堺市にある、日本最大の前方後円墳はどれ？', choices: ['大仙古墳', '高松塚古墳', 'キトラ古墳', '稲荷山古墳'], answer: 0, explanation: '大阪府にある「大仙（だいせん）古墳」（仁徳天皇陵古墳）は、日本最大の前方後円墳です。' },
+        { id: 'h1-4', unit: 'history1', tag: '飛鳥時代', prompt: '「十七条の憲法」や「冠位十二階」を定め、小野妹子を隋に送った人物はだれ？', choices: ['中大兄皇子', '聖徳太子', '聖武天皇', '藤原道長'], answer: 1, explanation: '聖徳太子（厩戸皇子）は、天皇中心の政治をめざして十七条の憲法などを定めました。' },
+        { id: 'h1-5', unit: 'history1', tag: '奈良時代', prompt: '奈良時代に聖武天皇が、国を平和にするために奈良の都（平城京）に建てた大きなお寺は？', choices: ['法隆寺', '平等院鳳凰堂', '東大寺', '金閣寺'], answer: 2, explanation: '聖武天皇は、仏教の力で国を守ろうとして奈良に「東大寺」と大きな大仏を作りました。' },
+        { id: 'h1-6', unit: 'history1', tag: '平安時代', prompt: '平安時代に「源氏物語」を書いた人物はだれ？', choices: ['清少納言', '紫式部', '卑弥呼', '北条政子'], answer: 1, explanation: '「源氏物語」を書いたのは紫式部、「枕草子」を書いたのは清少納言です。' },
+        { id: 'h1-7', unit: 'history1', tag: '鎌倉時代', prompt: '1192年ごろに鎌倉幕府を開き、最初の征夷大将軍になった武士はだれ？', choices: ['平清盛', '源頼朝', '足利尊氏', '北条時宗'], answer: 1, explanation: '平氏をたおした源頼朝が鎌倉に幕府を開き、武士の政治が始まりました。' },
+        { id: 'h1-8', unit: 'history1', tag: '鎌倉時代', prompt: '鎌倉時代に、モンゴル帝国（元）の大軍が2度にわたって日本に攻めてきたできごとを何という？', choices: ['大化の改新', '元寇', '応仁の乱', '長篠の戦い'], answer: 1, explanation: '元（モンゴル）が日本に攻めてきた戦いを「元寇（げんこう）」といいます。' },
+        { id: 'h1-9', unit: 'history1', tag: '室町時代', prompt: '室町幕府の3代将軍・足利義満が京都に建てた建物はどれ？', choices: ['銀閣', '金閣', '安土城', '大阪城'], answer: 1, explanation: '足利義満が建てたのが「金閣（鹿苑寺）」、8代将軍・足利義政が建てたのが「銀閣（慈照寺）」です。' },
+        { id: 'h1-10', unit: 'history1', tag: '室町時代', prompt: '1467年に京都を中心に11年間も続き、戦国時代が始まるきっかけとなった大きな戦いは？', choices: ['源平の戦い', '関ヶ原の戦い', '応仁の乱', '西南戦争'], answer: 2, explanation: '1467年に始まった「応仁（おうにん）の乱」によって、京都のまちが荒れ、戦国時代へと移っていきました。' },
+
+        // --- 歴史② 戦国・江戸〜現代 (15問) ---
+        { id: 'h2-1', unit: 'history2', tag: '戦国時代', prompt: '長篠の戦いで鉄砲を効果的に使い、全国統一に向けて力を伸ばした戦国武将は？', choices: ['武田信玄', '織田信長', '伊達政宗', '上杉謙信'], answer: 1, explanation: '織田信長は鉄砲隊を上手に使い、室町幕府をほろぼして天下統一を進めました。' },
+        { id: 'h2-2', unit: 'history2', tag: '安土桃山時代', prompt: '全国統一をなしとげ、「太閤検地」や「刀狩」を行った人物はだれ？', choices: ['織田信長', '豊臣秀吉', '徳川家康', '明智光秀'], answer: 1, explanation: '豊臣秀吉は「太閤検地」で田畑の面積を調べ、「刀狩」で農民から武器を取り上げました。' },
+        { id: 'h2-3', unit: 'history2', tag: '江戸時代', prompt: '関ヶ原の戦いに勝ち、1603年に江戸幕府を開いた人物はだれ？', choices: ['徳川家康', '徳川家光', '徳川吉宗', '徳川慶喜'], answer: 0, explanation: '徳川家康が1603年に征夷大将軍となり、約260年続く江戸幕府を開きました。' },
+        { id: 'h2-4', unit: 'history2', tag: '江戸時代', prompt: '3代将軍・徳川家光が、大名に1年おきに江戸と領地を行き来させた仕組みを何という？', choices: ['楽市・楽座', '参勤交代', '五箇条の御誓文', '廃藩置県'], answer: 1, explanation: '大名にお金を使わせて幕府にさからえないようにした仕組みを「参勤交代（さんきんこうたい）」といいます。' },
+        { id: 'h2-5', unit: 'history2', tag: '江戸時代', prompt: '江戸時代の鎖国のあいだ、長崎の出島で貿易を許されていたヨーロッパの国はどこ？', choices: ['イギリス', 'スペイン', 'ポルトガル', 'オランダ'], answer: 3, explanation: '鎖国中も、オランダと中国（清）とは長崎の出島などで貿易が続けられました。' },
+        { id: 'h2-6', unit: 'history2', tag: '江戸時代の学問', prompt: '江戸時代に、オランダの医学書を翻訳して「解体新書」を出した人物は？', choices: ['伊能忠敬', '杉田玄白', '本居宣長', '松尾芭蕉'], answer: 1, explanation: '杉田玄白や前野良沢らがオランダの解剖書を翻訳し、「解体新書」を出版しました。' },
+        { id: 'h2-7', unit: 'history2', tag: '幕末', prompt: '1853年、4隻の黒船をひきいて浦賀（神奈川県）にやってきて開国を求めたアメリカの人は？', choices: ['ペリー', 'ザビエル', 'コロンブス', 'マッカーサー'], answer: 0, explanation: 'アメリカのペリーが黒船で来航したことをきっかけに、日本は開国へと進みました。' },
+        { id: 'h2-8', unit: 'history2', tag: '明治維新', prompt: '薩摩藩と長州藩が手を取り合う「薩長同盟」の仲立ちをした土佐藩出身の人物は？', choices: ['西郷隆盛', '坂本龍馬', '大久保利通', '伊藤博文'], answer: 1, explanation: '坂本龍馬の仲立ちによって、薩摩藩と長州藩が手を組む「薩長同盟」が結ばれました。' },
+        { id: 'h2-9', unit: 'history2', tag: '明治時代', prompt: '明治時代に「学問のすすめ」を書き、「天は人の上に人を造らず」と説いた人物は？', choices: ['板垣退助', '福沢諭吉', '夏目漱石', '野口英世'], answer: 1, explanation: '福沢諭吉は「学問のすすめ」を書き、人はみな平等で学ぶことが大切だと伝えました。' },
+        { id: 'h2-10', unit: 'history2', tag: '明治時代', prompt: '1889年に発布された、日本で最初の近代的な憲法は何？', choices: ['十七条の憲法', '大日本帝国憲法', '日本国憲法', '御成敗式目'], answer: 1, explanation: '1889年に「大日本帝国憲法」が発布され、翌年に第1回帝国議会が開かれました。' },
+        { id: 'h2-11', unit: 'history2', tag: '明治時代', prompt: '明治時代の日本の最初の総理大臣（内閣総理大臣）になったのはだれ？', choices: ['伊藤博文', '大隈重信', '木戸孝允', '原敬'], answer: 0, explanation: '大日本帝国憲法づくりの中心となり、初代内閣総理大臣になったのは伊藤博文です。' },
+        { id: 'h2-12', unit: 'history2', tag: '大正・昭和', prompt: '1925年に制定され、満25歳以上のすべての男子に選挙権が認められた法律は？', choices: ['普通選挙法', '治安維持法', '男女雇用機会均等法', '教育基本法'], answer: 0, explanation: '税金による制限をなくし、満25歳以上のすべての男子が投票できるようになった「普通選挙法」ができました。' },
+        { id: 'h2-13', unit: 'history2', tag: '戦争と平和', prompt: '1945年8月6日に広島市に、8月9日に長崎市に落とされたものは何？', choices: ['焼夷弾', '原子爆弾', 'ミサイル', '気球爆弾'], answer: 1, explanation: '1945年8月6日に広島、8月9日に長崎に原子爆弾が落とされ、多くの命が失われました。' },
+        { id: 'h2-14', unit: 'history2', tag: '戦後の日本', prompt: '1946年11月3日に公布され、翌年5月3日に施行された現在の憲法は何？', choices: ['大日本帝国憲法', '日本国憲法', '十七条の憲法', '平和条約'], answer: 1, explanation: '戦争の反省をもとに作られた「日本国憲法」は、1947年5月3日（憲法記念日）に施行されました。' },
+        { id: 'h2-15', unit: 'history2', tag: '戦後の日本', prompt: '1964年に日本で初めてアジアで開かれた大きな国際スポーツ大会は？', choices: ['大阪万博', '東京オリンピック', '札幌オリンピック', 'ワールドカップ'], answer: 1, explanation: '1964年に東京オリンピックが開かれ、同じ年に東海道新幹線も開通しました。' },
+
+        // --- 世界の中の日本 (5問) ---
+        { id: 'w-1', unit: 'world', tag: '国際連合', prompt: '世界の平和と安全を守り、国どうしが協力するために1945年に作られた国際組織は？', choices: ['国際連盟', '国際連合（国連）', 'EU（ヨーロッパ連合）', 'ASEAN'], answer: 1, explanation: '第二次世界大戦のあと、世界の平和を守るために1945年に「国際連合（国連）」が作られました。' },
+        { id: 'w-2', unit: 'world', tag: '国際協力', prompt: '世界中の子どもたちの命や健康、教育を守る活動をしている国連の機関は？', choices: ['UNESCO（ユネスコ）', 'UNICEF（ユニセフ）', 'WHO', 'WTO'], answer: 1, explanation: 'UNICEF（ユニセフ＝国連児童基金）は、世界中の子どもたちを助ける活動をしています。' },
+        { id: 'w-3', unit: 'world', tag: '国際協力', prompt: '日本の若者が開発途上国に行き、現地の人々といっしょに技術や教育の協力をする活動は？', choices: ['青年海外協力隊', '国連平和維持活動', '赤十字社', 'サミット'], answer: 0, explanation: 'JICA（ジャイカ）の「青年海外協力隊」は、開発途上国で現地の人とともに課題解決に取り組みます。' },
+        { id: 'w-4', unit: 'world', tag: '世界遺産', prompt: '文化や自然を守る活動をしており、日本の「世界遺産」などを登録している国連の機関は？', choices: ['ユニセフ', 'ユネスコ（UNESCO）', 'ILO', 'IMF'], answer: 1, explanation: 'ユネスコ（国連教育科学文化機関）は、法隆寺や富士山などの「世界遺産」を登録しています。' },
+        { id: 'w-5', unit: 'world', tag: '貿易・日本', prompt: '日本が外国と貿易をするとき、日本が多く輸入しているものは次のうちどれ？', choices: ['自動車', '石油や天然ガス・食料', 'ロボット', 'ゲーム機'], answer: 1, explanation: '日本は資源が少ないため石油・石炭・天然ガスや食料を多く輸入し、自動車や機械などを輸出しています。' }
+      ];
+
+      function getDefaultProgress() {
+        return { totalAnswered: 0, totalCorrect: 0, wrongIds: [] };
+      }
+
+      let storageAvailable = checkStorageAvailable();
+      let progress = loadProgress();
+      let session = { mode: 'politics', questions: [], index: 0, results: [] };
+      let confirmCallback = null;
+
+      function checkStorageAvailable() {
+        try {
+          const k = '__shakai6_test__';
+          localStorage.setItem(k, '1');
+          localStorage.removeItem(k);
+          return true;
+        } catch (e) {
+          return false;
+        }
+      }
+
+      function loadProgress() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const p = JSON.parse(raw);
+            if (p && typeof p.totalAnswered === 'number' && Array.isArray(p.wrongIds)) return p;
+          }
+        } catch (e) {}
+        return getDefaultProgress();
+      }
+
+      function saveProgress() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(progress));
+          storageAvailable = true;
+        } catch (e) {
+          storageAvailable = false;
+        }
+        updateStorageBanner();
+      }
+
+      function updateStorageBanner() {
+        const el = document.getElementById('storage-warning');
+        if (!storageAvailable) {
+          el.classList.remove('hidden');
+          el.classList.add('flex');
+        } else {
+          el.classList.add('hidden');
+          el.classList.remove('flex');
+        }
+      }
+
+      function showToast(msg) {
+        const toast = document.getElementById('toast');
+        document.getElementById('toast-message').textContent = msg;
+        toast.classList.remove('hidden');
+        toast.classList.add('flex');
+        clearTimeout(toast._t);
+        toast._t = setTimeout(() => {
+          toast.classList.add('hidden');
+          toast.classList.remove('flex');
+        }, 2500);
+      }
+
+      function shuffle(arr) {
+        const copy = arr.slice();
+        for (let i = copy.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [copy[i], copy[j]] = [copy[j], copy[i]];
+        }
+        return copy;
+      }
+
+      function escapeHtml(str) {
+        return String(str || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function showView(viewId) {
+        ['view-home', 'view-quiz', 'view-result'].forEach(id => {
+          document.getElementById(id).classList.add('hidden');
+        });
+        document.getElementById(viewId).classList.remove('hidden');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+
+      function renderHome() {
+        showView('view-home');
+        document.getElementById('count-politics').textContent = `収録：${QUESTIONS.filter(q => q.unit === 'politics').length}問`;
+        document.getElementById('count-history1').textContent = `収録：${QUESTIONS.filter(q => q.unit === 'history1').length}問`;
+        document.getElementById('count-history2').textContent = `収録：${QUESTIONS.filter(q => q.unit === 'history2').length}問`;
+        document.getElementById('count-world').textContent = `収録：${QUESTIONS.filter(q => q.unit === 'world').length}問`;
+
+        document.getElementById('stat-total').textContent = `${progress.totalAnswered}問`;
+        document.getElementById('stat-accuracy').textContent = progress.totalAnswered > 0
+          ? `${Math.round((progress.totalCorrect / progress.totalAnswered) * 100)}%`
+          : '-';
+        document.getElementById('stat-wrong-count').textContent = `${progress.wrongIds.length}問`;
+
+        const reviewBtn = document.getElementById('btn-start-review');
+        if (progress.wrongIds.length > 0) {
+          reviewBtn.disabled = false;
+          document.getElementById('review-subtitle').textContent = `現在 ${progress.wrongIds.length}問 のまちがえ問題があります。`;
+        } else {
+          reviewBtn.disabled = true;
+          document.getElementById('review-subtitle').textContent = 'まちがえた問題がここにたまります。';
+        }
+        if (typeof lucide !== 'undefined') lucide.createIcons();
+      }
+
+      function startSession(mode) {
+        let list = [];
+        if (mode === 'politics' || mode === 'history1' || mode === 'history2' || mode === 'world') {
+          list = shuffle(QUESTIONS.filter(q => q.unit === mode));
+        } else if (mode === 'mix') {
+          list = shuffle(QUESTIONS).slice(0, 20);
+        } else if (mode === 'review') {
+          list = shuffle(QUESTIONS.filter(q => progress.wrongIds.includes(q.id)));
+          if (list.length === 0) {
+            showToast('復習する問題がありません');
+            return;
+          }
+        }
+
+        session = { mode, questions: list, index: 0, results: [] };
+        const names = {
+          politics: 'わたしたちのくらしと政治',
+          history1: '歴史① 縄文〜室町',
+          history2: '歴史② 戦国〜現代',
+          world: '世界の中の日本',
+          mix: '全単元ミックス 20問',
+          review: 'まちがい復習モード'
+        };
+        document.getElementById('quiz-mode-badge').textContent = names[mode] || 'クイズ';
+        showView('view-quiz');
+        renderQuestion();
+      }
+
+      function renderQuestion() {
+        const q = session.questions[session.index];
+        const total = session.questions.length;
+
+        document.getElementById('quiz-progress-text').textContent = `第 ${session.index + 1} 問 / 全 ${total} 問`;
+        document.getElementById('quiz-progress-bar').style.width = `${Math.round((session.index / total) * 100)}%`;
+        document.getElementById('question-tag').textContent = q.tag;
+        document.getElementById('question-prompt').textContent = q.prompt;
+        document.getElementById('feedback-box').classList.add('hidden');
+
+        const choicesArea = document.getElementById('choices-area');
+        choicesArea.innerHTML = q.choices.map((c, idx) => `
+          <button type="button" data-choice="${idx}" class="flex items-center gap-3 rounded-xl border-2 border-slate-200 bg-white px-4 py-3 text-left text-sm font-semibold text-slate-800 transition hover:border-indigo-400 hover:bg-indigo-50/40 sm:text-base">
+            <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-xs font-bold text-slate-600">${idx + 1}</span>
+            <span>${escapeHtml(c)}</span>
+          </button>
+        `).join('');
+
+        if (typeof lucide !== 'undefined') lucide.createIcons();
+      }
+
+      function finishSession() {
+        const total = session.questions.length;
+        const correct = session.results.filter(r => r.correct).length;
+        const rate = total > 0 ? Math.round((correct / total) * 100) : 0;
+
+        document.getElementById('result-emoji').textContent = rate >= 80 ? '🏆' : rate >= 60 ? '🎉' : '📚';
+        document.getElementById('result-title').textContent = rate >= 80 ? 'すごい！よくできたね！' : rate >= 60 ? 'いい調子！合格ライン！' : 'おつかれさま！復習してみよう！';
+        document.getElementById('result-subtitle').textContent = `全${total}問中 ${correct}問 正解しました。`;
+        document.getElementById('result-score').textContent = `${correct}/${total}`;
+        document.getElementById('result-rate').textContent = `${rate}%`;
+
+        document.getElementById('result-review-list').innerHTML = session.results.map((r, i) => `
+          <div class="rounded-xl border p-3 ${r.correct ? 'border-emerald-200 bg-emerald-50/40' : 'border-rose-200 bg-rose-50/50'}">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-bold ${r.correct ? 'text-emerald-700' : 'text-rose-700'}">第${i + 1}問：${r.correct ? '○ せいかい' : '× まちがい'}</span>
+              <span class="text-xs text-slate-500">${escapeHtml(r.question.tag)}</span>
+            </div>
+            <p class="mt-1 text-xs font-semibold text-slate-800 sm:text-sm">${escapeHtml(r.question.prompt)}</p>
+            <p class="mt-1 text-xs text-slate-700">正解：<strong>${escapeHtml(r.question.choices[r.question.answer])}</strong>${!r.correct ? `（あなたの答え：${escapeHtml(r.userAnswer)}）` : ''}</p>
+          </div>
+        `).join('');
+
+        showView('view-result');
+      }
+
+      document.getElementById('btn-home-logo').addEventListener('click', renderHome);
+      document.getElementById('btn-start-politics').addEventListener('click', () => startSession('politics'));
+      document.getElementById('btn-start-history1').addEventListener('click', () => startSession('history1'));
+      document.getElementById('btn-start-history2').addEventListener('click', () => startSession('history2'));
+      document.getElementById('btn-start-world').addEventListener('click', () => startSession('world'));
+      document.getElementById('btn-start-mix').addEventListener('click', () => startSession('mix'));
+      document.getElementById('btn-start-review').addEventListener('click', () => startSession('review'));
+
+      document.getElementById('btn-quit-quiz').addEventListener('click', renderHome);
+
+      document.getElementById('choices-area').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-choice]');
+        if (!btn) return;
+        const feedbackBox = document.getElementById('feedback-box');
+        if (!feedbackBox.classList.contains('hidden')) return;
+
+        const chosen = Number(btn.getAttribute('data-choice'));
+        const q = session.questions[session.index];
+        const isCorrect = chosen === q.answer;
+
+        document.querySelectorAll('#choices-area button[data-choice]').forEach((b, idx) => {
+          b.disabled = true;
+          if (idx === q.answer) {
+            b.className = 'flex items-center gap-3 rounded-xl border-2 border-emerald-500 bg-emerald-50 px-4 py-3 text-left text-sm font-bold text-emerald-900 sm:text-base';
+          } else if (idx === chosen && !isCorrect) {
+            b.className = 'flex items-center gap-3 rounded-xl border-2 border-rose-400 bg-rose-50 px-4 py-3 text-left text-sm font-semibold text-rose-900 sm:text-base';
+          }
+        });
+
+        progress.totalAnswered += 1;
+        if (isCorrect) {
+          progress.totalCorrect += 1;
+          progress.wrongIds = progress.wrongIds.filter(id => id !== q.id);
+        } else if (!progress.wrongIds.includes(q.id)) {
+          progress.wrongIds.push(q.id);
+        }
+        saveProgress();
+        session.results.push({ question: q, correct: isCorrect, userAnswer: q.choices[chosen] });
+
+        feedbackBox.classList.remove('hidden', 'border-emerald-200', 'bg-emerald-50', 'border-rose-200', 'bg-rose-50');
+        const badge = document.getElementById('feedback-badge');
+        if (isCorrect) {
+          feedbackBox.classList.add('border-emerald-200', 'bg-emerald-50');
+          badge.className = 'rounded-full bg-emerald-600 px-3 py-1 text-xs font-bold text-white';
+          badge.textContent = 'せいかい！';
+        } else {
+          feedbackBox.classList.add('border-rose-200', 'bg-rose-50');
+          badge.className = 'rounded-full bg-rose-600 px-3 py-1 text-xs font-bold text-white';
+          badge.textContent = 'おしい！';
+        }
+
+        document.getElementById('feedback-answer').textContent = `こたえ：${q.choices[q.answer]}`;
+        document.getElementById('feedback-explanation').textContent = q.explanation;
+        document.getElementById('btn-next-question').querySelector('span').textContent =
+          session.index >= session.questions.length - 1 ? '結果を見る' : 'つぎの問題へ';
+        if (typeof lucide !== 'undefined') lucide.createIcons();
+      });
+
+      document.getElementById('btn-next-question').addEventListener('click', () => {
+        if (session.index < session.questions.length - 1) {
+          session.index += 1;
+          renderQuestion();
+        } else {
+          finishSession();
+        }
+      });
+
+      document.getElementById('btn-result-home').addEventListener('click', renderHome);
+      document.getElementById('btn-result-retry').addEventListener('click', () => startSession(session.mode));
+
+      document.getElementById('btn-reset-stats').addEventListener('click', () => {
+        confirmCallback = () => {
+          progress = getDefaultProgress();
+          saveProgress();
+          renderHome();
+          showToast('記録をリセットしました');
+        };
+        document.getElementById('confirm-title').textContent = '学習記録のリセット';
+        document.getElementById('confirm-message').textContent = 'といた問題数やにがて問題リストをリセットしますか？';
+        const m = document.getElementById('confirm-modal');
+        m.classList.remove('hidden');
+        m.classList.add('flex');
+      });
+
+      document.getElementById('btn-confirm-cancel').addEventListener('click', () => {
+        confirmCallback = null;
+        const m = document.getElementById('confirm-modal');
+        m.classList.add('hidden');
+        m.classList.remove('flex');
+      });
+      document.getElementById('btn-confirm-ok').addEventListener('click', () => {
+        if (typeof confirmCallback === 'function') confirmCallback();
+        confirmCallback = null;
+        const m = document.getElementById('confirm-modal');
+        m.classList.add('hidden');
+        m.classList.remove('flex');
+      });
+
+      document.getElementById('btn-export-json').addEventListener('click', () => {
+        const blob = new Blob([JSON.stringify(progress, null, 2)], { type: 'application/json;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `小6社会_学習記録_${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast('学習記録を保存しました');
+      });
+
+      document.getElementById('btn-import-json').addEventListener('click', () => {
+        document.getElementById('input-import-json').click();
+      });
+
+      document.getElementById('input-import-json').addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function (ev) {
+          try {
+            const p = JSON.parse(ev.target.result);
+            if (!p || typeof p.totalAnswered !== 'number' || !Array.isArray(p.wrongIds)) {
+              showToast('正しいバックアップファイルではありません');
+              return;
+            }
+            progress = p;
+            saveProgress();
+            renderHome();
+            showToast('学習記録を読み込みました');
+          } catch (err) {
+            showToast('読み込みに失敗しました');
+          }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      });
+
+      updateStorageBanner();
+      renderHome();
+    })();
+  </script>
+</body>
+</html>
