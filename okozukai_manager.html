@@ -1,0 +1,826 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>テストごほうび お小遣い帳</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;600;700&display=swap');
+    body {
+      font-family: 'Inter', 'Noto Sans JP', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+    .modal-backdrop {
+      background-color: rgba(15, 23, 42, 0.45);
+      backdrop-filter: blur(2px);
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased">
+  <!-- Toast -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden items-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-sm font-medium text-white shadow-lg">
+    <span id="toast-message"></span>
+  </div>
+
+  <!-- Header -->
+  <header class="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
+    <div class="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-6">
+      <div class="flex items-center gap-2.5">
+        <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-500 text-white shadow-sm">
+          <i data-lucide="piggy-bank" class="h-5 w-5"></i>
+        </div>
+        <div>
+          <h1 class="text-base font-bold tracking-tight text-slate-900 sm:text-lg">テストごほうび お小遣い帳</h1>
+          <p class="hidden text-xs text-slate-500 sm:block">いい点でプラス・使ったらマイナスの残高管理</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-1.5">
+        <div class="flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1">
+          <select id="child-select" aria-label="子どもを選択" class="rounded-lg bg-transparent px-2 py-1 text-xs font-bold text-slate-800 focus:outline-none sm:text-sm"></select>
+          <button id="btn-manage-children" type="button" title="お子さま設定" class="rounded-lg p-1 text-slate-500 hover:bg-white hover:text-amber-600">
+            <i data-lucide="users" class="h-4 w-4"></i>
+          </button>
+        </div>
+        <button id="btn-export-json" type="button" title="バックアップ保存" class="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+          <i data-lucide="save" class="h-4 w-4"></i>
+          <span class="hidden sm:inline">保存</span>
+        </button>
+        <button id="btn-import-json" type="button" title="バックアップ読込" class="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+          <i data-lucide="upload" class="h-4 w-4"></i>
+          <span class="hidden sm:inline">読込</span>
+        </button>
+        <input id="input-import-json" type="file" accept=".json,application/json" class="hidden" />
+      </div>
+    </div>
+  </header>
+
+  <main class="mx-auto max-w-4xl space-y-5 px-4 py-5 sm:px-6 sm:py-6">
+    <!-- Storage Warning -->
+    <div id="storage-warning" class="hidden items-start gap-2.5 rounded-2xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-900 sm:text-sm">
+      <i data-lucide="alert-triangle" class="mt-0.5 h-5 w-5 shrink-0 text-amber-600"></i>
+      <div>
+        <span class="font-bold">自動保存が制限されています：</span>
+        端末内のHTMLを直接開いている場合は、右上の「保存」でバックアップを残し、次回「読込」から復元できます。
+      </div>
+    </div>
+
+    <!-- Balance & Action Hero -->
+    <section class="rounded-2xl border border-amber-200 bg-gradient-to-br from-amber-50 via-white to-orange-50 p-5 shadow-sm">
+      <div class="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+        <div>
+          <div class="flex items-center gap-2">
+            <span id="active-child-avatar" class="text-2xl">🪙</span>
+            <h2 id="active-child-name" class="text-base font-bold text-slate-800 sm:text-lg"></h2>
+            <span class="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-800">いまの残高</span>
+          </div>
+          <p id="kpi-balance" class="mt-2 text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">0円</p>
+          <div class="mt-2 flex flex-wrap gap-3 text-xs font-medium text-slate-600">
+            <span>もらった合計: <strong id="kpi-income" class="text-emerald-700">0円</strong></span>
+            <span>つかった合計: <strong id="kpi-expense" class="text-rose-600">0円</strong></span>
+          </div>
+        </div>
+
+        <div class="flex flex-col gap-2 sm:w-52">
+          <button id="btn-add-reward" type="button" class="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-700">
+            <i data-lucide="award" class="h-4 w-4"></i>
+            <span>テストのごほうび (+)</span>
+          </button>
+          <button id="btn-add-spend" type="button" class="inline-flex items-center justify-center gap-2 rounded-xl bg-rose-600 px-4 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-rose-700">
+            <i data-lucide="shopping-bag" class="h-4 w-4"></i>
+            <span>使ったお金を記載 (-)</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Monthly Chart -->
+    <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+      <div class="mb-3 flex items-center justify-between">
+        <div>
+          <h3 class="text-sm font-bold text-slate-900 sm:text-base">月別の「もらった」vs「つかった」</h3>
+          <p class="text-xs text-slate-500">毎月の収支バランス</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="btn-clear-all" type="button" class="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-500 hover:bg-slate-50">ゼロから始める</button>
+          <button id="btn-export-csv" type="button" class="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+            <i data-lucide="download" class="h-3.5 w-3.5"></i>
+            <span>CSV出力</span>
+          </button>
+        </div>
+      </div>
+      <div class="relative h-60">
+        <canvas id="monthlyChart"></canvas>
+        <div id="chart-empty" class="absolute inset-0 hidden flex-col items-center justify-center text-xs text-slate-400">
+          <span>記録が追加されるとグラフが表示されます</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Transaction History -->
+    <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+      <div class="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+        <div>
+          <h3 class="text-sm font-bold text-slate-900 sm:text-base">お小遣いの記録</h3>
+          <p id="list-summary" class="text-xs text-slate-500"></p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <input id="filter-search" type="text" placeholder="内容・教科を検索" class="w-36 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs focus:border-amber-500 focus:bg-white focus:outline-none sm:w-44 sm:text-sm" />
+          <select id="filter-type" aria-label="種類で絞り込み" class="rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700 focus:outline-none sm:text-sm">
+            <option value="ALL">すべて</option>
+            <option value="reward">ごほうび (+)</option>
+            <option value="spend">使った (-)</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="history-list" class="space-y-2.5"></div>
+    </section>
+  </main>
+
+  <!-- Modal: Add Reward (Test Score) -->
+  <div id="reward-modal" class="modal-backdrop fixed inset-0 z-40 hidden items-center justify-center p-4">
+    <div class="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl sm:p-6">
+      <div class="mb-4 flex items-center justify-between">
+        <h3 class="text-base font-bold text-slate-900 sm:text-lg">テストのごほうびを登録 (+)</h3>
+        <button id="btn-close-reward" type="button" class="rounded-lg p-1 text-slate-400 hover:bg-slate-100"><i data-lucide="x" class="h-5 w-5"></i></button>
+      </div>
+      <form id="reward-form" class="space-y-3.5">
+        <input type="hidden" id="reward-edit-id" />
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="reward-date" class="mb-1 block text-xs font-semibold text-slate-700">日付</label>
+            <input id="reward-date" type="date" required class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none" />
+          </div>
+          <div>
+            <label for="reward-subject" class="mb-1 block text-xs font-semibold text-slate-700">教科 / 区分</label>
+            <select id="reward-subject" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none">
+              <option value="算数・数学">算数・数学</option>
+              <option value="国語">国語</option>
+              <option value="英語">英語</option>
+              <option value="理科">理科</option>
+              <option value="社会">社会</option>
+              <option value="その他のお小遣い">その他のお小遣い</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="reward-score" class="mb-1 block text-xs font-semibold text-slate-700">テストの点数 (任意)</label>
+            <input id="reward-score" type="number" min="0" max="100" placeholder="例: 95" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none" />
+          </div>
+          <div>
+            <label for="reward-amount" class="mb-1 block text-xs font-semibold text-slate-700">あげる金額 (円) <span class="text-rose-500">*</span></label>
+            <input id="reward-amount" type="number" min="1" step="1" required placeholder="300" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-bold text-emerald-700 focus:border-emerald-500 focus:outline-none" />
+          </div>
+        </div>
+        <div>
+          <label for="reward-title" class="mb-1 block text-xs font-semibold text-slate-700">内容 / テスト名 <span class="text-rose-500">*</span></label>
+          <input id="reward-title" type="text" required placeholder="例: 分数のテスト 95点！" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none" />
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2">
+          <button id="btn-cancel-reward" type="button" class="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50">キャンセル</button>
+          <button type="submit" class="rounded-xl bg-emerald-600 px-5 py-2 text-sm font-bold text-white hover:bg-emerald-700">登録する</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Add Spend -->
+  <div id="spend-modal" class="modal-backdrop fixed inset-0 z-40 hidden items-center justify-center p-4">
+    <div class="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl sm:p-6">
+      <div class="mb-4 flex items-center justify-between">
+        <h3 class="text-base font-bold text-slate-900 sm:text-lg">使ったお金を記載 (-)</h3>
+        <button id="btn-close-spend" type="button" class="rounded-lg p-1 text-slate-400 hover:bg-slate-100"><i data-lucide="x" class="h-5 w-5"></i></button>
+      </div>
+      <form id="spend-form" class="space-y-3.5">
+        <input type="hidden" id="spend-edit-id" />
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="spend-date" class="mb-1 block text-xs font-semibold text-slate-700">使った日</label>
+            <input id="spend-date" type="date" required class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-rose-500 focus:outline-none" />
+          </div>
+          <div>
+            <label for="spend-amount" class="mb-1 block text-xs font-semibold text-slate-700">使った金額 (円) <span class="text-rose-500">*</span></label>
+            <input id="spend-amount" type="number" min="1" step="1" required placeholder="250" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-bold text-rose-600 focus:border-rose-500 focus:outline-none" />
+          </div>
+        </div>
+        <div>
+          <label for="spend-title" class="mb-1 block text-xs font-semibold text-slate-700">買ったもの・使い道 <span class="text-rose-500">*</span></label>
+          <input id="spend-title" type="text" required placeholder="例: お菓子、カード、文房具" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-rose-500 focus:outline-none" />
+        </div>
+        <div>
+          <label for="spend-note" class="mb-1 block text-xs font-semibold text-slate-700">メモ (任意)</label>
+          <input id="spend-note" type="text" placeholder="お店の名前など" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-rose-500 focus:outline-none" />
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button id="btn-cancel-spend" type="button" class="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50">キャンセル</button>
+          <button type="submit" class="rounded-xl bg-rose-600 px-5 py-2 text-sm font-bold text-white hover:bg-rose-700">差し引く</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Manage Children -->
+  <div id="children-modal" class="modal-backdrop fixed inset-0 z-40 hidden items-center justify-center p-4">
+    <div class="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl">
+      <div class="mb-3 flex items-center justify-between">
+        <h3 class="text-base font-bold text-slate-900">お子さまの管理</h3>
+        <button id="btn-close-children" type="button" class="rounded-lg p-1 text-slate-400 hover:bg-slate-100"><i data-lucide="x" class="h-5 w-5"></i></button>
+      </div>
+      <div id="children-list" class="mb-4 max-h-48 space-y-2 overflow-y-auto"></div>
+      <form id="child-form" class="space-y-2.5 border-t border-slate-200 pt-3">
+        <p class="text-xs font-bold text-slate-700">新しく追加する</p>
+        <div class="flex gap-2">
+          <select id="child-avatar-input" class="rounded-xl border border-slate-200 px-2 py-2 text-sm">
+            <option value="🪙">🪙</option>
+            <option value="⚽">⚽</option>
+            <option value="🌸">🌸</option>
+            <option value="🎒">🎒</option>
+            <option value="🐼">🐼</option>
+          </select>
+          <input id="child-name-input" type="text" required placeholder="お名前 (例: さくら)" class="flex-1 rounded-xl border border-slate-200 px-3 py-2 text-sm focus:outline-none" />
+        </div>
+        <button type="submit" class="w-full rounded-xl bg-amber-500 py-2 text-xs font-bold text-white hover:bg-amber-600">追加する</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Confirm -->
+  <div id="confirm-modal" class="modal-backdrop fixed inset-0 z-50 hidden items-center justify-center p-4">
+    <div class="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl">
+      <h3 id="confirm-title" class="text-base font-bold text-slate-900">確認</h3>
+      <p id="confirm-message" class="mt-2 text-sm text-slate-600"></p>
+      <div class="mt-5 flex justify-end gap-2">
+        <button id="btn-confirm-cancel" type="button" class="rounded-xl border border-slate-200 px-4 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50">キャンセル</button>
+        <button id="btn-confirm-ok" type="button" class="rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-700">実行する</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = 'test_reward_okozukai_v1';
+
+      function getDefaultData() {
+        return {
+          activeChildId: 'c1',
+          children: [
+            { id: 'c1', name: 'ゆうと', avatar: '⚽' },
+            { id: 'c2', name: 'さくら', avatar: '🌸' }
+          ],
+          transactions: [
+            { id: 't1', childId: 'c1', date: '2026-10-15', type: 'reward', subject: '算数・数学', score: 92, title: '分数のたし算テスト', amount: 300, note: '' },
+            { id: 't2', childId: 'c1', date: '2026-10-20', type: 'spend', subject: '', score: null, title: 'コロコロコミック', amount: 550, note: '本屋さん' },
+            { id: 't3', childId: 'c1', date: '2026-11-08', type: 'reward', subject: '英語', score: 100, title: '単語小テスト 満点！', amount: 500, note: '' },
+            { id: 't4', childId: 'c1', date: '2026-11-18', type: 'reward', subject: '国語', score: 85, title: '漢字まとめテスト', amount: 100, note: '' },
+            { id: 't5', childId: 'c1', date: '2026-11-24', type: 'spend', subject: '', score: null, title: 'お菓子とジュース', amount: 220, note: 'スーパー' },
+
+            { id: 't6', childId: 'c2', date: '2026-11-10', type: 'reward', subject: '英語', score: 94, title: '中間テスト', amount: 300, note: '' },
+            { id: 't7', childId: 'c2', date: '2026-11-21', type: 'spend', subject: '', score: null, title: 'かわいいペン', amount: 180, note: '' }
+          ]
+        };
+      }
+
+      let storageAvailable = checkStorageAvailable();
+      let state = loadState();
+      let chartInstance = null;
+      let confirmCallback = null;
+
+      function checkStorageAvailable() {
+        try {
+          const k = '__okozukai_check__';
+          localStorage.setItem(k, '1');
+          localStorage.removeItem(k);
+          return true;
+        } catch (e) {
+          return false;
+        }
+      }
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const p = JSON.parse(raw);
+            if (p && Array.isArray(p.children) && p.children.length > 0 && Array.isArray(p.transactions)) {
+              return p;
+            }
+          }
+        } catch (e) {}
+        return getDefaultData();
+      }
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+          storageAvailable = true;
+        } catch (e) {
+          storageAvailable = false;
+        }
+        updateStorageBanner();
+      }
+
+      function updateStorageBanner() {
+        const b = document.getElementById('storage-warning');
+        if (!storageAvailable) {
+          b.classList.remove('hidden');
+          b.classList.add('flex');
+        } else {
+          b.classList.add('hidden');
+          b.classList.remove('flex');
+        }
+      }
+
+      function showToast(msg) {
+        const t = document.getElementById('toast');
+        document.getElementById('toast-message').textContent = msg;
+        t.classList.remove('hidden');
+        t.classList.add('flex');
+        clearTimeout(t._timer);
+        t._timer = setTimeout(() => {
+          t.classList.add('hidden');
+          t.classList.remove('flex');
+        }, 2500);
+      }
+
+      function getActiveChild() {
+        let c = state.children.find(x => x.id === state.activeChildId);
+        if (!c && state.children.length > 0) {
+          c = state.children[0];
+          state.activeChildId = c.id;
+        }
+        return c;
+      }
+
+      function formatYen(num) {
+        return `${Number(num || 0).toLocaleString('ja-JP')}円`;
+      }
+
+      function escapeHtml(str) {
+        return String(str || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function renderChildSelect() {
+        const sel = document.getElementById('child-select');
+        const active = getActiveChild();
+        sel.innerHTML = '';
+        state.children.forEach(c => {
+          const opt = document.createElement('option');
+          opt.value = c.id;
+          opt.textContent = `${c.avatar} ${c.name}`;
+          if (active && c.id === active.id) opt.selected = true;
+          sel.appendChild(opt);
+        });
+      }
+
+      function renderBalanceAndRules() {
+        const child = getActiveChild();
+        if (!child) return;
+        const list = state.transactions.filter(t => t.childId === child.id);
+
+        const income = list.filter(t => t.type === 'reward').reduce((s, t) => s + Number(t.amount || 0), 0);
+        const expense = list.filter(t => t.type === 'spend').reduce((s, t) => s + Number(t.amount || 0), 0);
+        const balance = income - expense;
+
+        document.getElementById('active-child-avatar').textContent = child.avatar;
+        document.getElementById('active-child-name').textContent = `${child.name} のお小遣い`;
+
+        const balEl = document.getElementById('kpi-balance');
+        balEl.textContent = formatYen(balance);
+        balEl.className = `mt-2 text-3xl font-extrabold tracking-tight sm:text-4xl ${balance < 0 ? 'text-rose-600' : 'text-slate-900'}`;
+
+        document.getElementById('kpi-income').textContent = formatYen(income);
+        document.getElementById('kpi-expense').textContent = formatYen(expense);
+
+
+      }
+
+      function renderChart() {
+        const child = getActiveChild();
+        if (!child || typeof Chart === 'undefined') return;
+        const list = state.transactions.filter(t => t.childId === child.id);
+        const emptyEl = document.getElementById('chart-empty');
+        const canvas = document.getElementById('monthlyChart');
+
+        if (chartInstance) {
+          chartInstance.destroy();
+          chartInstance = null;
+        }
+
+        if (list.length === 0) {
+          emptyEl.classList.remove('hidden');
+          emptyEl.classList.add('flex');
+          return;
+        }
+        emptyEl.classList.add('hidden');
+        emptyEl.classList.remove('flex');
+
+        const byMonth = {};
+        list.forEach(t => {
+          const ym = (t.date || '').slice(0, 7) || '不明';
+          if (!byMonth[ym]) byMonth[ym] = { reward: 0, spend: 0 };
+          if (t.type === 'reward') byMonth[ym].reward += Number(t.amount || 0);
+          else byMonth[ym].spend += Number(t.amount || 0);
+        });
+
+        const months = Object.keys(byMonth).sort();
+        chartInstance = new Chart(canvas.getContext('2d'), {
+          type: 'bar',
+          data: {
+            labels: months,
+            datasets: [
+              { label: 'もらった (+)', data: months.map(m => byMonth[m].reward), backgroundColor: '#10b981', borderRadius: 6, maxBarThickness: 32 },
+              { label: 'つかった (-)', data: months.map(m => byMonth[m].spend), backgroundColor: '#f43f5e', borderRadius: 6, maxBarThickness: 32 }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } } },
+            scales: { y: { beginAtZero: true } }
+          }
+        });
+      }
+
+      function renderHistory() {
+        const child = getActiveChild();
+        if (!child) return;
+        const search = document.getElementById('filter-search').value.trim().toLowerCase();
+        const typeFilter = document.getElementById('filter-type').value;
+
+        let list = state.transactions.filter(t => {
+          if (t.childId !== child.id) return false;
+          if (typeFilter !== 'ALL' && t.type !== typeFilter) return false;
+          if (search) {
+            const hay = `${t.title} ${t.subject || ''} ${t.note || ''}`.toLowerCase();
+            if (!hay.includes(search)) return false;
+          }
+          return true;
+        }).sort((a, b) => b.date.localeCompare(a.date));
+
+        document.getElementById('list-summary').textContent = `${list.length}件の記録`;
+        const container = document.getElementById('history-list');
+
+        if (list.length === 0) {
+          container.innerHTML = `
+            <div class="rounded-xl border border-dashed border-slate-200 py-8 text-center text-xs text-slate-400">
+              記録がありません。「テストのごほうび」や「使ったお金を記載」から追加してください。
+            </div>`;
+          return;
+        }
+
+        container.innerHTML = list.map(t => {
+          const isReward = t.type === 'reward';
+          const scoreBadge = isReward && t.score !== null && t.score !== '' && t.score !== undefined
+            ? `<span class="rounded-md bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-800">${t.score}点</span>`
+            : '';
+          const subjBadge = t.subject
+            ? `<span class="rounded-md bg-slate-200/70 px-2 py-0.5 text-xs font-medium text-slate-700">${escapeHtml(t.subject)}</span>`
+            : '';
+
+          return `
+            <div class="flex flex-col justify-between gap-2.5 rounded-xl border border-slate-200/90 bg-slate-50/50 p-3.5 sm:flex-row sm:items-center">
+              <div class="min-w-0 flex-1 space-y-1">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="text-xs font-medium text-slate-500">${escapeHtml(t.date)}</span>
+                  <span class="rounded-full px-2 py-0.5 text-xs font-bold ${isReward ? 'bg-emerald-600 text-white' : 'bg-rose-600 text-white'}">${isReward ? 'ごほうび' : 'つかった'}</span>
+                  ${subjBadge}
+                  ${scoreBadge}
+                </div>
+                <p class="truncate text-sm font-bold text-slate-900">${escapeHtml(t.title)}</p>
+                ${t.note ? `<p class="text-xs text-slate-500">${escapeHtml(t.note)}</p>` : ''}
+              </div>
+              <div class="flex items-center justify-between gap-3 sm:justify-end">
+                <span class="text-lg font-extrabold ${isReward ? 'text-emerald-600' : 'text-rose-600'}">
+                  ${isReward ? '+' : '-'}${formatYen(t.amount)}
+                </span>
+                <div class="flex items-center gap-1">
+                  <button type="button" data-action="edit" data-id="${escapeHtml(t.id)}" class="rounded-lg p-1.5 text-slate-400 hover:bg-white hover:text-slate-700"><i data-lucide="pencil" class="h-4 w-4"></i></button>
+                  <button type="button" data-action="delete" data-id="${escapeHtml(t.id)}" class="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"><i data-lucide="trash-2" class="h-4 w-4"></i></button>
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        if (typeof lucide !== 'undefined') lucide.createIcons();
+      }
+
+      function renderAll() {
+        renderChildSelect();
+        renderBalanceAndRules();
+        renderChart();
+        renderHistory();
+        if (typeof lucide !== 'undefined') lucide.createIcons();
+      }
+
+      function openModal(id) {
+        const m = document.getElementById(id);
+        m.classList.remove('hidden');
+        m.classList.add('flex');
+      }
+
+      function closeModal(id) {
+        const m = document.getElementById(id);
+        m.classList.add('hidden');
+        m.classList.remove('flex');
+      }
+
+      function openRewardModal(tx) {
+        document.getElementById('reward-form').reset();
+        if (tx) {
+          document.getElementById('reward-edit-id').value = tx.id;
+          document.getElementById('reward-date').value = tx.date;
+          document.getElementById('reward-subject').value = tx.subject || 'その他のお小遣い';
+          document.getElementById('reward-score').value = tx.score !== null && tx.score !== undefined ? tx.score : '';
+          document.getElementById('reward-amount').value = tx.amount;
+          document.getElementById('reward-title').value = tx.title;
+        } else {
+          document.getElementById('reward-edit-id').value = '';
+          document.getElementById('reward-date').value = new Date().toISOString().slice(0, 10);
+        }
+        openModal('reward-modal');
+      }
+
+      function openSpendModal(tx) {
+        document.getElementById('spend-form').reset();
+        if (tx) {
+          document.getElementById('spend-edit-id').value = tx.id;
+          document.getElementById('spend-date').value = tx.date;
+          document.getElementById('spend-amount').value = tx.amount;
+          document.getElementById('spend-title').value = tx.title;
+          document.getElementById('spend-note').value = tx.note || '';
+        } else {
+          document.getElementById('spend-edit-id').value = '';
+          document.getElementById('spend-date').value = new Date().toISOString().slice(0, 10);
+        }
+        openModal('spend-modal');
+      }
+
+      function renderChildrenModalList() {
+        const el = document.getElementById('children-list');
+        el.innerHTML = state.children.map(c => `
+          <div class="flex items-center justify-between rounded-xl border border-slate-200 p-2.5">
+            <div class="flex items-center gap-2">
+              <span class="text-xl">${escapeHtml(c.avatar)}</span>
+              <span class="text-sm font-bold text-slate-900">${escapeHtml(c.name)}</span>
+            </div>
+            ${state.children.length > 1
+              ? `<button type="button" data-del-child="${escapeHtml(c.id)}" class="rounded-lg p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"><i data-lucide="trash-2" class="h-4 w-4"></i></button>`
+              : '<span class="text-xs text-slate-400">選択中</span>'}
+          </div>
+        `).join('');
+        if (typeof lucide !== 'undefined') lucide.createIcons();
+      }
+
+      document.getElementById('child-select').addEventListener('change', (e) => {
+        state.activeChildId = e.target.value;
+        saveState();
+        renderAll();
+      });
+
+      document.getElementById('btn-add-reward').addEventListener('click', () => openRewardModal(null));
+      document.getElementById('btn-close-reward').addEventListener('click', () => closeModal('reward-modal'));
+      document.getElementById('btn-cancel-reward').addEventListener('click', () => closeModal('reward-modal'));
+
+      document.getElementById('reward-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const child = getActiveChild();
+        if (!child) return;
+        const editId = document.getElementById('reward-edit-id').value;
+        const scoreRaw = document.getElementById('reward-score').value;
+        const payload = {
+          id: editId || ('t-' + Date.now()),
+          childId: child.id,
+          date: document.getElementById('reward-date').value,
+          type: 'reward',
+          subject: document.getElementById('reward-subject').value,
+          score: scoreRaw !== '' ? Number(scoreRaw) : null,
+          amount: Number(document.getElementById('reward-amount').value),
+          title: document.getElementById('reward-title').value.trim(),
+          note: ''
+        };
+        if (editId) {
+          const idx = state.transactions.findIndex(x => x.id === editId);
+          if (idx !== -1) state.transactions[idx] = payload;
+          showToast('ごほうびを更新しました');
+        } else {
+          state.transactions.push(payload);
+          showToast(`+${formatYen(payload.amount)} を追加しました！`);
+        }
+        saveState();
+        closeModal('reward-modal');
+        renderAll();
+      });
+
+      document.getElementById('btn-add-spend').addEventListener('click', () => openSpendModal(null));
+      document.getElementById('btn-close-spend').addEventListener('click', () => closeModal('spend-modal'));
+      document.getElementById('btn-cancel-spend').addEventListener('click', () => closeModal('spend-modal'));
+
+      document.getElementById('spend-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const child = getActiveChild();
+        if (!child) return;
+        const editId = document.getElementById('spend-edit-id').value;
+        const payload = {
+          id: editId || ('t-' + Date.now()),
+          childId: child.id,
+          date: document.getElementById('spend-date').value,
+          type: 'spend',
+          subject: '',
+          score: null,
+          amount: Number(document.getElementById('spend-amount').value),
+          title: document.getElementById('spend-title').value.trim(),
+          note: document.getElementById('spend-note').value.trim()
+        };
+        if (editId) {
+          const idx = state.transactions.findIndex(x => x.id === editId);
+          if (idx !== -1) state.transactions[idx] = payload;
+          showToast('記録を更新しました');
+        } else {
+          state.transactions.push(payload);
+          showToast(`-${formatYen(payload.amount)} を差し引きました`);
+        }
+        saveState();
+        closeModal('spend-modal');
+        renderAll();
+      });
+
+      document.getElementById('history-list').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-action]');
+        if (!btn) return;
+        const id = btn.getAttribute('data-id');
+        const action = btn.getAttribute('data-action');
+        const tx = state.transactions.find(x => x.id === id);
+        if (!tx) return;
+
+        if (action === 'edit') {
+          if (tx.type === 'reward') openRewardModal(tx);
+          else openSpendModal(tx);
+        } else if (action === 'delete') {
+          confirmCallback = () => {
+            state.transactions = state.transactions.filter(x => x.id !== id);
+            saveState();
+            renderAll();
+            showToast('記録を削除しました');
+          };
+          document.getElementById('confirm-title').textContent = '記録の削除';
+          document.getElementById('confirm-message').textContent = `「${tx.title}」(${formatYen(tx.amount)}) を削除しますか？`;
+          openModal('confirm-modal');
+        }
+      });
+
+      document.getElementById('btn-manage-children').addEventListener('click', () => {
+        renderChildrenModalList();
+        openModal('children-modal');
+      });
+      document.getElementById('btn-close-children').addEventListener('click', () => closeModal('children-modal'));
+      document.getElementById('child-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const name = document.getElementById('child-name-input').value.trim();
+        const avatar = document.getElementById('child-avatar-input').value;
+        if (!name) return;
+        const nc = { id: 'c-' + Date.now(), name, avatar };
+        state.children.push(nc);
+        state.activeChildId = nc.id;
+        saveState();
+        e.target.reset();
+        renderChildrenModalList();
+        renderAll();
+        showToast(`${name}さんを追加しました`);
+      });
+
+      document.getElementById('children-list').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-del-child]');
+        if (!btn || state.children.length <= 1) return;
+        const id = btn.getAttribute('data-del-child');
+        confirmCallback = () => {
+          state.children = state.children.filter(c => c.id !== id);
+          state.transactions = state.transactions.filter(t => t.childId !== id);
+          if (state.activeChildId === id) state.activeChildId = state.children[0].id;
+          saveState();
+          renderChildrenModalList();
+          renderAll();
+          showToast('削除しました');
+        };
+        document.getElementById('confirm-title').textContent = 'お子さまの削除';
+        document.getElementById('confirm-message').textContent = 'このお子さまとお小遣い記録を削除しますか？';
+        openModal('confirm-modal');
+      });
+
+      document.getElementById('btn-clear-all').addEventListener('click', () => {
+        confirmCallback = () => {
+          const child = getActiveChild();
+          if (child) {
+            state.transactions = state.transactions.filter(t => t.childId !== child.id);
+            saveState();
+            renderAll();
+            showToast('記録を0円からにリセットしました');
+          }
+        };
+        document.getElementById('confirm-title').textContent = '記録をゼロから始める';
+        document.getElementById('confirm-message').textContent = '表示中のお子さまのサンプル・記録をすべて消して0円から始めますか？';
+        openModal('confirm-modal');
+      });
+
+      document.getElementById('btn-confirm-cancel').addEventListener('click', () => {
+        confirmCallback = null;
+        closeModal('confirm-modal');
+      });
+      document.getElementById('btn-confirm-ok').addEventListener('click', () => {
+        if (typeof confirmCallback === 'function') confirmCallback();
+        confirmCallback = null;
+        closeModal('confirm-modal');
+      });
+
+      document.getElementById('filter-search').addEventListener('input', renderHistory);
+      document.getElementById('filter-type').addEventListener('change', renderHistory);
+
+      document.getElementById('btn-export-csv').addEventListener('click', () => {
+        const child = getActiveChild();
+        if (!child) return;
+        const list = state.transactions.filter(t => t.childId === child.id).sort((a, b) => b.date.localeCompare(a.date));
+        if (list.length === 0) {
+          showToast('出力するデータがありません');
+          return;
+        }
+        const headers = ['日付', '種類', '教科', '点数', '内容', '金額', 'メモ'];
+        const rows = list.map(t => [
+          t.date,
+          t.type === 'reward' ? 'ごほうび(+)' : 'つかった(-)',
+          t.subject || '',
+          t.score !== null && t.score !== undefined ? t.score : '',
+          t.title,
+          t.type === 'reward' ? t.amount : -t.amount,
+          t.note || ''
+        ].map(v => `"${String(v).replace(/"/g, '""')}"`).join(','));
+        const csv = '\uFEFF' + [headers.join(','), ...rows].join('\n');
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${child.name}_お小遣い帳.csv`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast('CSVをダウンロードしました');
+      });
+
+      document.getElementById('btn-export-json').addEventListener('click', () => {
+        const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `お小遣いバックアップ_${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast('バックアップを保存しました');
+      });
+
+      document.getElementById('btn-import-json').addEventListener('click', () => {
+        document.getElementById('input-import-json').click();
+      });
+
+      document.getElementById('input-import-json').addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function (ev) {
+          try {
+            const p = JSON.parse(ev.target.result);
+            if (!p || !Array.isArray(p.children) || p.children.length === 0 || !Array.isArray(p.transactions)) {
+              showToast('正しいバックアップファイルではありません');
+              return;
+            }
+            state = p;
+            saveState();
+            renderAll();
+            showToast('バックアップを読み込みました');
+          } catch (err) {
+            showToast('読み込みに失敗しました');
+          }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      });
+
+      updateStorageBanner();
+      renderAll();
+    })();
+  </script>
+</body>
+</html>
